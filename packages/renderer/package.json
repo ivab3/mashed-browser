@@ -13,10 +13,10 @@
   "dependencies": {
     "@mashed/core": "workspace:*",
     "@mashed/physics": "workspace:*",
-    "three": "^0.186.1"
+    "three": "^0.187.0"
   },
   "devDependencies": {
-    "@types/three": "^0.179.0",
+    "@types/three": "^0.187.0",
     "typescript": "^5.7.0",
     "vitest": "^2.1.0"
   }
