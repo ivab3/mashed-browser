@@ -16,6 +16,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
   buildRenderWareTextures,
   buildRenderWareTrack,
+  type BlockFormat,
   type RenderWareTrackTextureDictionary,
   type RenderWareTrackWorld,
 } from "./renderware-track.js";
@@ -29,6 +30,8 @@ import {
 import { fitSharedCamera } from "./camera-fit.js";
 
 export type {
+  BlockFormat,
+  BlockTexture,
   RenderWareTrackTextureDictionary,
   RenderWareTrackWorld,
 } from "./renderware-track.js";
@@ -195,11 +198,11 @@ export class RuntimeRenderer {
   #flashRemainingSeconds = 0;
   #debugCameraEnabled = false;
   #trackRoot: THREE.Group | undefined;
-  #trackTextures: THREE.DataTexture[] = [];
-  #trackTextureMap: ReadonlyMap<string, THREE.DataTexture> = new Map();
+  #trackTextures: THREE.Texture[] = [];
+  #trackTextureMap: ReadonlyMap<string, THREE.Texture> = new Map();
   #courseRoot: THREE.Group | undefined;
   readonly #vehicleModelRoots = new Map<string, THREE.Group>();
-  readonly #vehicleTextureSets = new Map<string, THREE.DataTexture[]>();
+  readonly #vehicleTextureSets = new Map<string, THREE.Texture[]>();
   #trackRoute: THREE.LineLoop | undefined;
 
   constructor(viewport: HTMLElement, events: RuntimeEventBus) {
@@ -330,6 +333,14 @@ export class RuntimeRenderer {
       }
     });
     this.resize(viewport.clientWidth, viewport.clientHeight);
+  }
+
+  get blockFormat(): BlockFormat | undefined {
+    const extensions = this.#renderer.extensions;
+    if (extensions.has("EXT_texture_compression_bptc")) return "bc7";
+    if (extensions.has("WEBGL_compressed_texture_astc")) return "astc";
+    if (extensions.has("WEBGL_compressed_texture_etc")) return "etc2";
+    return undefined;
   }
 
   get metrics(): RendererMetrics {

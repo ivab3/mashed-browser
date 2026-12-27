@@ -175,7 +175,7 @@ function hasWorldPlacement(model: RenderWareModel, matrices: readonly THREE.Matr
 
 export function buildRenderWareModel(
   model: RenderWareModel,
-  textures: ReadonlyMap<string, THREE.DataTexture>,
+  textures: ReadonlyMap<string, THREE.Texture>,
   options: number | RenderWareModelBuildOptions = 1,
 ): RenderWareModelBuild {
   const scale = typeof options === "number" ? options : options.scale ?? 1;

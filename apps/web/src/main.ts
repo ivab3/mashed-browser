@@ -76,7 +76,7 @@ import {
   type PhysicsRuntimeOptions,
   type VehicleInputById,
 } from "@mashed/physics";
-import { RuntimeRenderer } from "@mashed/renderer";
+import { RuntimeRenderer, type RenderWareTrackTextureDictionary } from "@mashed/renderer";
 
 import { AssetLoadingClient } from "./asset-loader.js";
 import { TrackHazardAssets } from "./track-hazard-assets.js";
@@ -126,6 +126,8 @@ function assetSummary(asset: LoadedAsset): string {
       return `${asset.data.matrices.length} instance matrices`;
     case "dff":
       return `${asset.data.geometries.length} geometries · ${asset.data.frames.length} frames`;
+    case "ktx2":
+      return `${asset.data.textures.length} KTX2 textures`;
     case "txd":
       return `${asset.data.textures.length} textures`;
     case "bsp":
@@ -228,6 +230,14 @@ const championshipHudEvent = element<HTMLElement>("championship-hud-event");
 const championshipHudStandings = element<HTMLOListElement>("championship-hud-standings");
 const localContentCount = element<HTMLElement>("local-content-count");
 const localContentStatus = element<HTMLElement>("local-content-status");
+const compressionPanel = element<HTMLDetailsElement>("compression");
+const useCompression = element<HTMLInputElement>("use-compression");
+const clearCompression = element<HTMLButtonElement>("clear-compression");
+const compressionStatus = element<HTMLElement>("compression-status");
+const compressionKey = "mashed.compression.v1";
+try { useCompression.checked = localStorage.getItem(compressionKey) === "on"; }
+catch { useCompression.checked = false; }
+
 const importFolderButton = element<HTMLButtonElement>("import-folder");
 const importDiscButton = element<HTMLButtonElement>("import-disc");
 const importDiscInput = element<HTMLInputElement>("import-disc-input");
@@ -336,7 +346,7 @@ const trackParts: {
   sourceLed?: LedDataFile;
 } = {};
 const vehicleModels = new Map<string, DffModel>();
-const vehicleTextures = new Map<string, PiTextureDictionary>();
+const vehicleTextures = new Map<string, RenderWareTrackTextureDictionary>();
 let physics: PhysicsRuntime | undefined;
 let trackDefinition: DerivedTrackDefinition | undefined;
 let raceSession: RaceSession | undefined;
@@ -763,6 +773,7 @@ function applyState(next: RuntimeState): void {
   startButton.disabled = next !== "menu" && next !== "results";
   importFolderButton.disabled = contentCatalogInitializing || next === "loading" || matchActive;
   importDiscButton.disabled = importFolderButton.disabled;
+  useCompression.disabled = clearCompression.disabled = importFolderButton.disabled;
   const championshipPhase = championshipSession?.snapshot.phase;
   startButton.textContent = championshipPhase === "event-complete"
     ? "Next event"
@@ -1849,13 +1860,13 @@ function assignTrackBsp(role: TrackBspRole, world: BspWorld): string {
   return role === "ai" ? "AI route" : role;
 }
 
-function trackTextureDictionary(): PiTextureDictionary | undefined {
+function trackTextureDictionary(): RenderWareTrackTextureDictionary | undefined {
   const declaredName = trackParts.course?.textureDictionaryFileName?.toLocaleLowerCase("en-US");
   if (declaredName) {
     const asset = trackAssets.get(declaredName);
-    return asset?.kind === "txd" ? asset.data : undefined;
+    return asset?.kind === "txd" || asset?.kind === "ktx2" ? asset.data : undefined;
   }
-  const candidates = [...trackAssets.values()].filter((asset) => asset.kind === "txd");
+  const candidates = [...trackAssets.values()].filter((asset) => asset.kind === "txd" || asset.kind === "ktx2");
   return candidates.length === 1 ? candidates[0]!.data : undefined;
 }
 
@@ -2020,13 +2031,52 @@ async function fetchLocalContentFile(source: LocalContentFile): Promise<File> {
   return new File([await response.blob()], source.name);
 }
 
+useCompression.addEventListener("change", () => {
+  compressionStatus.textContent = "Applies to new loads. Reload the page to switch already loaded resources.";
+  try { localStorage.setItem(compressionKey, useCompression.checked ? "on" : "off"); }
+  catch { compressionStatus.textContent = "Applies to new loads in this tab only."; }
+});
+
+clearCompression.addEventListener("click", async () => {
+  try {
+    const store = await ContentStore.open();
+    try { await store.clearDerived(); }
+    finally { store.close(); }
+    compressionStatus.textContent = "Compressed copies cleared. Loaded resources stay in memory.";
+  } catch { compressionStatus.textContent = "Could not clear compressed copies."; }
+});
+
+async function loadRaceResource(source: LocalContentFile) {
+  const hash = source.url.startsWith("cache:") ? storedContent?.hashes[source.url.slice(6)] : undefined;
+  if (useCompression.checked && hash && /\.(txd|rws)$/i.test(source.name)) {
+    const texture = /\.txd$/i.test(source.name);
+    const format = renderer.blockFormat;
+    if (texture && !format) {
+      compressionStatus.textContent = "GPU compression unavailable. Using original textures.";
+    } else {
+      const codec = texture ? `KTX2 · ${format!.toUpperCase()}` : "Opus";
+      compressionStatus.textContent = `Preparing ${source.name} · ${codec}…`;
+      try {
+        const result = await assetLoader.loadCompressed(texture
+          ? { kind: "ktx2", hash, format: format! } : { kind: "opus", hash });
+        const report = result.compression!;
+        const state = { hit: "from cache", saved: "saved locally", temporary: "storage unavailable" }[report.cache];
+        compressionStatus.textContent = `${source.name} · ${codec} · ${Math.ceil(report.bytes / 1024)} KiB · ${state}`;
+        return result;
+      } catch {
+        compressionStatus.textContent = `${codec} unavailable. Using original ${source.name}.`;
+      }
+    }
+  }
+  return assetLoader.load(await fetchLocalContentFile(source));
+}
+
 /** All admitted tracks share the same optional permanent bank for the lifetime of the library. */
 function prepareRaceAudio(): Promise<void> | undefined {
   if (audio.masterVolume === 0) return;
   const bank = selectedTrack?.files.find((source) => source.name.toLowerCase().endsWith(".rws"));
   if (!bank) return;
-  sharedBankLoad ??= fetchLocalContentFile(bank)
-    .then((file) => assetLoader.load(file))
+  sharedBankLoad ??= loadRaceResource(bank)
     .then(({ asset }) => {
       if (asset.kind !== "rws") throw new Error(`Invalid sound bank ${bank.name}`);
       audio.addSampleBank(asset.data.sounds);
@@ -2064,9 +2114,9 @@ async function loadContentFiles(
       files = playableTrackFiles(sources, trackParts.course);
     }
     for (const source of files) {
-      const file = await fetchLocalContentFile(source);
-      const normalizedName = file.name.toLocaleLowerCase("en-US");
+      const normalizedName = source.name.toLocaleLowerCase("en-US");
       if (normalizedName.endsWith(".ai")) {
+        const file = await fetchLocalContentFile(source);
         const startedAt = performance.now();
         trackParts.sourceAi = parseAiData(await file.arrayBuffer());
         const occupiedCells = trackParts.sourceAi.grid.cells.reduce((sum, value) => (
@@ -2076,12 +2126,14 @@ async function loadContentFiles(
         continue;
       }
       if (normalizedName.endsWith(".led")) {
+        const file = await fetchLocalContentFile(source);
         const startedAt = performance.now();
         trackParts.sourceLed = parseLedData(await file.arrayBuffer());
         summaries.push(`${file.name}: ${trackParts.sourceLed.entries.length} LED entries, ${(performance.now() - startedAt).toFixed(1)} ms`);
         continue;
       }
       if (normalizedName.endsWith(".lua")) {
+        const file = await fetchLocalContentFile(source);
         if (/lapdata/i.test(file.name)) {
           trackParts.lapData = parseLapDataLua(await file.text());
           summaries.push(`${file.name}: ${trackParts.lapData.line.length} route anchors`);
@@ -2097,15 +2149,15 @@ async function loadContentFiles(
         }
         continue;
       }
-      const result = await assetLoader.load(file);
+      const result = await loadRaceResource(source);
       if (options.resetTrack) {
         trackAssets.set(normalizedName, result.asset);
-        trackHazardAssets.remember(file.name, result.asset);
+        trackHazardAssets.remember(source.name, result.asset);
       }
       let role: string | undefined;
       if (result.asset.kind === "bsp") {
-        role = rememberBsp(file.name, result.asset.data);
-      } else if (result.asset.kind === "txd") {
+        role = rememberBsp(source.name, result.asset.data);
+      } else if (result.asset.kind === "txd" || result.asset.kind === "ktx2") {
         if (!options.resetTrack) vehicleTextures.set(normalizedName, result.asset.data);
         role = "textures";
       } else if (result.asset.kind === "dff") {
@@ -2113,7 +2165,7 @@ async function loadContentFiles(
         role = options.resetTrack ? "course model" : "vehicle";
       }
       summaries.push(
-        `${file.name}: ${assetSummary(result.asset)}, ${result.parseMilliseconds.toFixed(1)} ms${role ? ` · ${role}` : ""}`,
+        `${source.name}: ${assetSummary(result.asset)}, ${result.parseMilliseconds.toFixed(1)} ms${role ? ` · ${role}` : ""}`,
       );
     }
     const bound = options.resetTrack ? bindTrackParts() : [];
@@ -2385,6 +2437,7 @@ async function initializeLocalContentCatalog(): Promise<void> {
       }
     }
     localContentCatalog = catalog;
+    compressionPanel.hidden = !storedContent;
     const trackCount = catalog.tracks.filter((track) => track.available).length;
     const vehicleCount = catalog.vehicles.filter((vehicle) => vehicle.available).length;
     localContentCount.textContent = `${trackCount} tracks · ${vehicleCount} vehicles`;

@@ -69,6 +69,12 @@ importers:
       '@noble/hashes':
         specifier: ^2.0.1
         version: 2.4.0
+      ktx2-encoder:
+        specifier: 0.6.0
+        version: 0.6.0
+      libopus-wasm:
+        specifier: 0.5.2
+        version: 0.5.2
       three:
         specifier: ^0.186.1
         version: 0.186.1
@@ -757,6 +763,16 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
+  ktx-parse@1.1.0:
+    resolution: {integrity: sha512-mKp3y+FaYgR7mXWAbyyzpa/r1zDWeaunH+INJO4fou3hb45XuNSwar+7llrRyvpMWafxSIi99RNFJ05MHedaJQ==}
+
+  ktx2-encoder@0.6.0:
+    resolution: {integrity: sha512-gEWkw2YUlhKO4hXhqVLQQWJ+fGJObsXIwz0pGjJMclnQ4MQU3SAtN1MzutjFxO3ejWvxHyvFk5kr8+RtLmHiTA==}
+
+  libopus-wasm@0.5.2:
+    resolution: {integrity: sha512-RpUCKvSxtWzS3Pd+OUC+f2CzFO0ZtOZe1zCxPfWQZcezlIratXhB3ubF2l0/cEEqLLB/IecyJ1jgQoNoDuqR6g==}
+    engines: {node: '>=22'}
+
   loupe@3.2.1:
     resolution: {integrity: sha512-CdzqowRJCeLU72bHvWqwRBBlLcMEtIvGrlvef74kMnV2AolS9Y8xUv1I0U/MNAWMhBlKIoyuEgoJ0t/bbwHbLQ==}
 
@@ -1346,6 +1362,14 @@ snapshots:
 
   fsevents@2.3.3:
     optional: true
+
+  ktx-parse@1.1.0: {}
+
+  ktx2-encoder@0.6.0:
+    dependencies:
+      ktx-parse: 1.1.0
+
+  libopus-wasm@0.5.2: {}
 
   loupe@3.2.1: {}
 

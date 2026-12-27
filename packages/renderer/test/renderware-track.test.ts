@@ -59,6 +59,22 @@ function dictionary(): RenderWareTrackTextureDictionary {
 }
 
 describe("RenderWare track meshes", () => {
+  it("uploads block mipmaps without a second flip and keeps the original sampling and alpha flags", () => {
+    const mipmaps = [4, 2, 1].map((size) => ({ width: size, height: size, data: new Uint8Array(16) }));
+    const track = buildRenderWareTrack(world(), { textures: [{
+      name: "ROAD", filterFlags: 0x3204, alphaMode: "mask", format: "bc7", mipmaps,
+    }] });
+    const map = track.textureMap.get("road")!;
+    expect(map).toBeInstanceOf(THREE.CompressedTexture);
+    expect(map.mipmaps).toEqual(mipmaps);
+    expect(map).toMatchObject({
+      colorSpace: THREE.SRGBColorSpace, flipY: false, format: THREE.RGBA_BPTC_Format,
+      generateMipmaps: false, minFilter: THREE.LinearMipmapNearestFilter,
+      wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.ClampToEdgeWrapping,
+      userData: { alphaMode: "mask" },
+    });
+  });
+
   it("binds TXD textures case-insensitively and groups triangles by BSP material", () => {
     const track = buildRenderWareTrack(world(), dictionary());
     expect(track.triangleCount).toBe(2);

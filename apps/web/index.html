@@ -121,6 +121,13 @@
           </button>
           <p id="local-content-status" role="status">Looking for your saved game library…</p>
           <p id="offline-status" role="status" hidden></p>
+          <details id="compression" hidden>
+            <summary>Texture and sound compression</summary>
+            <label class="settings-check"><input id="use-compression" type="checkbox" /> Use KTX2 and Opus</label>
+            <p>First use takes longer and saves extra copies on this device. Quality may change. Originals stay intact.</p>
+            <p id="compression-status" role="status"></p>
+            <button type="button" id="clear-compression">Clear compressed copies</button>
+          </details>
           <div class="import-actions">
             <button id="import-folder" type="button" disabled>Import game folder</button>
             <button id="import-disc" type="button" disabled>Import disc image</button>

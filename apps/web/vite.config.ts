@@ -149,6 +149,8 @@ function localContentPlugin(): Plugin {
 
 export default defineConfig({
   base: "./",
+  worker: { format: "es" },
+  optimizeDeps: { exclude: ["ktx2-encoder"] },
   plugins: [localContentPlugin(), offlineShellPlugin()],
   server: {
     fs: {

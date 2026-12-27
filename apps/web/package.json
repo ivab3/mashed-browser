@@ -18,6 +18,8 @@
     "@mashed/renderer": "workspace:*",
     "@mashed/replay": "workspace:*",
     "@noble/hashes": "^2.0.1",
+    "ktx2-encoder": "0.6.0",
+    "libopus-wasm": "0.5.2",
     "three": "^0.186.1"
   },
   "devDependencies": {

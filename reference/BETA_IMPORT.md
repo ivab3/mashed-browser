@@ -1,4 +1,4 @@
-# Stage 7.1–7.4 — local import, offline play and on-demand loading
+# Stage 7.1–7.5 — local import, offline play, on-demand loading and compression
 
 Folder and disc import landed on 2026-11-07. Offline delivery followed on 2026-11-28. M3 remains open.
 
@@ -231,10 +231,66 @@ All 239 workspace tests, typechecks and both production builds passed. The brows
 software WebGL and observed Web Audio buffer creation. Listening quality, Firefox/Safari and
 hardware frame-time measurements remain unverified.
 
+## Slice 7.5 — optional KTX2/Basis and Opus
+
+With a saved library, open **Local game content → Texture and sound compression** and check
+**Use KTX2 and Opus**. This opt-in preference persists locally. It applies to the next load.
+Reload to replace already loaded resources. The catalog preview and development folder fallback
+keep using the original readers.
+
+- The loading Worker converts selected track and car textures to sRGB KTX2 with Basis UASTC
+  and Zstandard. It flips the base image before encoding, regenerates mip chains when required
+  and keeps the original alpha classification, filtering and addressing. It transcodes to BC7,
+  ASTC 4×4 or ETC2 RGBA according to WebGL capabilities. The renderer uploads compressed blocks
+  directly. When unsupported, the existing RGBA path remains available.
+- The first audible race load converts the permanent sound bank into independent mono Opus
+  streams at 48 kHz and 64 kb/s with 20 ms packets. The Worker compensates encoder delay and
+  restores each original PCM sample rate and frame count. Decoded PCM still crosses the Worker
+  boundary and Web Audio still creates buffers on demand. Starting muted defers the bank.
+- IndexedDB v1 stores disposable copies under a separate key prefix with a codec version and
+  source SHA-256. A checksum covers metadata and payloads. An invalid copy is rebuilt from the
+  original. A failed write allows in-memory use. A failed codec load falls back to the original
+  parser. **Clear compressed copies** and the next import prune derived entries. Neither action
+  needs a schema migration. Compression adds storage while preserving the original library.
+- Codecs ship with the offline build, including about 3.8 MB of extra uncompressed application
+  files. See `licenses/basis.txt` and `licenses/opus.txt` in the build. The loading Worker
+  terminates after ten seconds idle following codec use to release its WASM heaps.
+
+### 7.5 verification
+
+Run `pnpm import:validate --compression` against the local reference extraction. This validates
+all 280 admitted files and performs in-memory codec round trips for 19 dictionaries and one bank.
+All 293 textures transcoded to all three targets. All 45 sounds retained names, rates and lengths.
+
+| Resource | Decoded bytes | Compressed cache payload bytes | Bytes returned by Worker |
+| --- | ---: | ---: | ---: |
+| City | 2,831,704 | 653,326 | 710,368 |
+| Neustein | 3,040,808 | 659,890 | 761,600 |
+| Arctic | 4,307,636 | 935,097 | 1,077,552 |
+| Warzone | 3,828,364 | 865,847 | 958,608 |
+| Wildfire | 1,497,768 | 194,456 | 374,496 |
+| All four tracks and 15 cars combined | 36,671,624 | 6,123,900 | 9,175,040 |
+| PERMDICT.RWS | 2,320,192 | 434,011 | 2,320,192 |
+
+Counts exclude IndexedDB overhead and dictionary metadata. The combined row measures the whole
+catalog across separate loads. It does not estimate peak memory during a race.
+
+Headless Chrome on macOS with software WebGL imported the reference CUE/BIN and loaded all four
+tracks, Wildfire and the sound bank. Compressed WebGL uploads and Web Audio buffer creation were
+observed. A second browser process with the server stopped reused all six copies. In one run,
+Warzone preparation took 1,316 ms on first use and 31 ms from cache with Basis already initialized.
+The offline race started muted. Unmuting after idle Worker termination restored the cached bank.
+Clearing the cache left 279 distinct source blobs. Removing the cached Basis WASM in the isolated
+offline profile forced City back to RGBA and restored all 117 checkpoints.
+
+All 243 tests, typechecks and both builds passed with Node 20.20.1. The libopus-wasm package
+declares Node 22 or newer for Node use. Codec tests cover a non-square mip chain, Y orientation,
+Opus timing, corrupted cache data and simulated quota failure. Hardware performance, listening
+quality, actual ASTC/ETC2 hardware uploads and Firefox/Safari remain unverified.
+
 ## Next slices
 
-- Remaining Beta work includes texture and audio compression (KTX2/Basis and Opus), gamepad
-  mapping/reconnect, the browser/OS matrix and performance acceptance.
+- Gamepad mapping and reconnect, the browser/OS matrix and performance acceptance remain open.
 
 Platform references: [directory inputs](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/webkitdirectory)
 and [IndexedDB transactions](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Using_IndexedDB).

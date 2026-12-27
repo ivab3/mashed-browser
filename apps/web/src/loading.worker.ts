@@ -9,20 +9,27 @@ import {
 } from "@mashed/assets";
 
 import type {
+  CompressionReport,
   LoadAssetRequest,
   LoadAssetResponse,
   LoadedAsset,
 } from "./loading-protocol.js";
+import { loadCompressed } from "./compressed-assets.js";
 import { transferablesIn } from "./transferables.js";
 
 const worker = self as DedicatedWorkerGlobalScope;
 
-worker.onmessage = (message: MessageEvent<LoadAssetRequest>): void => {
+worker.onmessage = async (message: MessageEvent<LoadAssetRequest>): Promise<void> => {
   const request = message.data;
   try {
     const startedAt = performance.now();
     let asset: LoadedAsset;
+    let compression: CompressionReport | undefined;
     switch (request.kind) {
+      case "ktx2":
+      case "opus":
+        ({ asset, compression } = await loadCompressed(request));
+        break;
       case "mts":
         asset = { kind: "mts", data: parseMts(request.buffer) };
         break;
@@ -43,6 +50,7 @@ worker.onmessage = (message: MessageEvent<LoadAssetRequest>): void => {
     const response: LoadAssetResponse = {
       id: request.id,
       ok: true,
+      ...(compression && { compression }),
       asset,
       parseMilliseconds: performance.now() - startedAt,
       transferredBytes: transfer.reduce((total, buffer) => total + buffer.byteLength, 0),

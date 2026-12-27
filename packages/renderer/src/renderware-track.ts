@@ -57,6 +57,22 @@ export interface RenderWareTrackTextureImage {
   rgba: Uint8Array;
 }
 
+export type BlockFormat = "astc" | "bc7" | "etc2";
+
+const blockFormats = {
+  astc: THREE.RGBA_ASTC_4x4_Format,
+  bc7: THREE.RGBA_BPTC_Format,
+  etc2: THREE.RGBA_ETC2_EAC_Format,
+} as const;
+
+export interface BlockTexture {
+  name: string;
+  filterFlags: number;
+  format: BlockFormat;
+  alphaMode: RenderWareTrackTextureImage["alphaMode"];
+  mipmaps: { width: number; height: number; data: Uint8Array }[];
+}
+
 export interface RenderWareTrackTexture {
   name: string;
   filterFlags: number;
@@ -64,13 +80,13 @@ export interface RenderWareTrackTexture {
 }
 
 export interface RenderWareTrackTextureDictionary {
-  textures: readonly RenderWareTrackTexture[];
+  textures: readonly (RenderWareTrackTexture | BlockTexture)[];
 }
 
 export interface RenderWareTrackBuild {
   root: THREE.Group;
-  textures: THREE.DataTexture[];
-  textureMap: ReadonlyMap<string, THREE.DataTexture>;
+  textures: THREE.Texture[];
+  textureMap: ReadonlyMap<string, THREE.Texture>;
   triangleCount: number;
   materialCount: number;
   textureCount: number;
@@ -89,18 +105,21 @@ function textureWrapping(address: number): THREE.Wrapping {
 
 export function buildRenderWareTextures(
   dictionary: RenderWareTrackTextureDictionary | undefined,
-): { byName: Map<string, THREE.DataTexture>; owned: THREE.DataTexture[] } {
-  const byName = new Map<string, THREE.DataTexture>();
-  const owned: THREE.DataTexture[] = [];
+): { byName: Map<string, THREE.Texture>; owned: THREE.Texture[] } {
+  const byName = new Map<string, THREE.Texture>();
+  const owned: THREE.Texture[] = [];
   for (const source of dictionary?.textures ?? []) {
     const base = source.mipmaps[0];
     if (!base) {
       continue;
     }
-    const texture = new THREE.DataTexture(base.rgba, base.width, base.height, THREE.RGBAFormat);
+    const texture = "format" in source
+      ? new THREE.CompressedTexture(source.mipmaps, base.width, base.height, blockFormats[source.format])
+      : new THREE.DataTexture(source.mipmaps[0]!.rgba, base.width, base.height, THREE.RGBAFormat);
     texture.name = source.name;
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.flipY = true;
+    // Compressed uploads cannot use UNPACK_FLIP_Y_WEBGL. Basis already flipped these rows.
+    texture.flipY = !("format" in source);
     const addressU = (source.filterFlags >>> 8) & 0x0f;
     const storedAddressV = (source.filterFlags >>> 12) & 0x0f;
     texture.wrapS = textureWrapping(addressU);
@@ -122,7 +141,10 @@ export function buildRenderWareTextures(
 
     const usesMipmaps = filterMode >= FILTER_MIP_NEAREST
       && filterMode <= FILTER_LINEAR_MIP_LINEAR;
-    if (usesMipmaps && source.mipmaps.length > 1) {
+    if ("format" in source) {
+      texture.generateMipmaps = false;
+      if (usesMipmaps && source.mipmaps.length === 1) texture.minFilter = texture.magFilter;
+    } else if (usesMipmaps && source.mipmaps.length > 1) {
       texture.mipmaps = source.mipmaps.map((mipmap) => ({
         data: mipmap.rgba,
         width: mipmap.width,
@@ -136,7 +158,7 @@ export function buildRenderWareTextures(
         texture.minFilter = texture.magFilter;
       }
     }
-    texture.userData["alphaMode"] = base.alphaMode;
+    texture.userData["alphaMode"] = "format" in source ? source.alphaMode : source.mipmaps[0]!.alphaMode;
     texture.needsUpdate = true;
     byName.set(source.name.toLocaleLowerCase("en-US"), texture);
     owned.push(texture);
@@ -153,7 +175,7 @@ function fallbackMaterial(): RenderWareTrackMaterial {
 
 export function buildRenderWareMaterials(
   sourceMaterials: readonly RenderWareTrackMaterial[],
-  textures: ReadonlyMap<string, THREE.DataTexture>,
+  textures: ReadonlyMap<string, THREE.Texture>,
   hasVertexColors: boolean,
   geometryFormat: number,
 ): SurfaceMaterial[] {

@@ -67,6 +67,13 @@ Since slice 7.4 the catalog reads track data when you choose a course. Starting 
 race with sound enabled loads the shared original sound bank. You can also turn sound on during
 a muted race. Existing imported libraries support this without another import.
 
+Slice 7.5 adds optional local compression. In **Local game content**, expand **Texture and sound
+compression** and enable **Use KTX2 and Opus** before choosing a track and car. The first load
+takes longer. Later loads use compressed copies saved in this browser. Original data stays
+available, so this uses additional storage. Compression is lossy and off by default. Changes
+apply to newly loaded resources. Reload to switch resources already in memory. **Clear compressed
+copies** removes only the extra cache.
+
 To try the production build locally:
 
 ```bash

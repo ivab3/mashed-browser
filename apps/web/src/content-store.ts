@@ -57,6 +57,26 @@ export class ContentStore {
     return result(this.db.transaction("blobs").objectStore("blobs").get(hash)) as Promise<Blob | undefined>;
   }
 
+  // Derived records use a disjoint key space in v1. The next import prunes
+  // these disposable copies before reserving space for new source blobs.
+  async derived(key: string): Promise<unknown> {
+    return result(this.db.transaction("blobs").objectStore("blobs").get("derived:" + key));
+  }
+
+  async saveDerived(key: string, value: unknown): Promise<void> {
+    const tx = this.db.transaction("blobs", "readwrite");
+    const done = complete(tx);
+    tx.objectStore("blobs").put(value, "derived:" + key);
+    await done;
+  }
+
+  async clearDerived(): Promise<void> {
+    const tx = this.db.transaction("blobs", "readwrite");
+    const done = complete(tx);
+    tx.objectStore("blobs").delete(IDBKeyRange.bound("derived:", "derived:\uffff"));
+    await done;
+  }
+
   async savePending(manifest: StoredContent, payload?: { hash: string; blob: Blob }): Promise<void> {
     const tx = this.db.transaction(["manifests", "blobs"], "readwrite");
     const done = complete(tx);
