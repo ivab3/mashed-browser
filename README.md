@@ -74,6 +74,12 @@ available, so this uses additional storage. Compression is lossy and off by defa
 apply to newly loaded resources. Reload to switch resources already in memory. **Clear compressed
 copies** removes only the extra cache.
 
+Slice 7.6 adds **Settings → Gamepad bindings**. Press a button to make the controller visible,
+choose P1–P4, then click an action and press a button or move a stick. Escape cancels. Assigning
+an occupied control swaps the two actions. Each player's bindings are saved locally. If a human
+player's controller disconnects during a race, reconnect it or choose a replacement under **Device**,
+then press **Resume**. Selecting another player's device swaps the assignments.
+
 To try the production build locally:
 
 ```bash
@@ -195,7 +201,7 @@ eight remappable P1 keyboard actions to the live adapters. Strict versioned loca
 settings and bindings; malformed or unavailable storage falls back to safe defaults without blocking boot. See
 [`reference/ALPHA_SETTINGS.md`](./reference/ALPHA_SETTINGS.md) for the schema and browser acceptance.
 Choose 1–4 local players in the runtime roster. P1 defaults to remappable WASD and gamepad 1; P2 uses the arrow keys
-and gamepad 2; P3/P4 use gamepads 3/4. Every active slot has independent physics and telemetry, and
+and gamepad 2. P3/P4 use gamepads 3/4 by default. Every active slot has independent physics and telemetry, and
 can select any complete numbered DFF/shared-TXD pair loaded in the current session. The camera
 centers the active group and pulls back as the cars separate; on a loaded route, a trailing player
 outside the accepted pack receives a fixed-step warning and is then eliminated. Results list the
@@ -205,7 +211,7 @@ Without source metadata, three color-coded combat pickups are placed along the r
 handling-lab center lane). Loading `POWERUPS_ALL.LUA` selects the original course loadout; loading a
 track's `POWERUPS_GOLD.LUA` also restores authored positions and respawn durations. Machine gun,
 guided missile, mortar, rear flame, oil, proximity mine, drum bomb, shotgun, and flash have distinct
-rules. Use an item with `E` for P1, `/` for P2, or gamepad X; damage destruction feeds the same
+rules. Use an item with `E` for P1, `/` for P2, or gamepad X by default. Damage destruction feeds the same
 elimination/results flow as camera distance, while oil and flash show timed handling effects in the HUD.
 With 2–4 players, choose Standard Play, Team Play, Hold the Flag, or The Fugitive before starting.
 The mode HUD tracks the live objective and series score; `Next round` resets race/combat state while

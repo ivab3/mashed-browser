@@ -1,15 +1,6 @@
-import type { VehicleKeyboardBindings } from "@mashed/input";
+import { VEHICLE_ACTIONS, type VehicleKeyboardBindings } from "@mashed/input";
 
-export const CONTROL_BINDING_ACTIONS = [
-  "forward",
-  "reverse",
-  "left",
-  "right",
-  "brake",
-  "handbrake",
-  "recover",
-  "useItem",
-] as const;
+export const CONTROL_BINDING_ACTIONS = VEHICLE_ACTIONS;
 
 export type ControlBindingAction = (typeof CONTROL_BINDING_ACTIONS)[number];
 

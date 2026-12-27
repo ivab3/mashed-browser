@@ -78,6 +78,7 @@ import {
 } from "@mashed/physics";
 import { RuntimeRenderer, type RenderWareTrackTextureDictionary } from "@mashed/renderer";
 
+import { GamepadPanel } from "./gamepad-panel.js";
 import { AssetLoadingClient } from "./asset-loader.js";
 import { TrackHazardAssets } from "./track-hazard-assets.js";
 import {
@@ -214,6 +215,7 @@ const primaryDriveGuide = element<HTMLElement>("primary-drive-guide");
 const primaryActionGuide = element<HTMLElement>("primary-action-guide");
 const secondaryDriveGuide = element<HTMLElement>("secondary-drive-guide");
 const secondaryActionGuide = element<HTMLElement>("secondary-action-guide");
+const pausedGamepads = element<HTMLElement>("paused-gamepads");
 const gamepadGuide = element<HTMLElement>("gamepad-guide");
 const runtimeShortcuts = element<HTMLElement>("runtime-shortcuts");
 const playerCountSelect = element<HTMLSelectElement>("player-count");
@@ -460,6 +462,40 @@ const CONTROL_BINDING_LABELS: Readonly<Record<ControlBindingAction, string>> = O
   useItem: "use item",
 });
 
+const disconnectedPlayers = new Set<number>();
+const gamepadPanel = new GamepadPanel({
+  labels: CONTROL_BINDING_LABELS,
+  onCapture: () => {
+    if (pendingBindingAction) {
+      pendingBindingAction = undefined;
+      syncControlBindingButtons();
+      settingsBindingsStatus.textContent = "Binding change cancelled";
+    }
+  },
+  onProfilesChanged: () => {
+    rebuildVehicleInputs();
+    applyRosterPresentation();
+  },
+  onConnection: (slot, pad, lost) => {
+    vehicleInputs[slot]?.syncGamepadButtons(pad);
+    if (slot >= selectedPlayerCount() || selectedAiDifficulty(slot)) return;
+    if (lost && (state.state === "race" || state.state === "paused")) {
+      disconnectedPlayers.add(slot);
+      pauseRace(`P${slot + 1} gamepad disconnected`);
+    }
+    updatePausedGamepads();
+  },
+});
+
+function updatePausedGamepads(): void {
+  pausedGamepads.hidden = !disconnectedPlayers.size;
+  if (!disconnectedPlayers.size) return;
+  const missing = [...disconnectedPlayers].filter((slot) => !gamepadPanel.pads[slot]);
+  pausedGamepads.textContent = missing.length
+    ? `${missing.map((slot) => `P${slot + 1}`).join(", ")} disconnected. Reconnect or select a device in Gamepad bindings.`
+    : "Gamepad reconnected. Ready to resume.";
+}
+
 function syncControlBindingButtons(): void {
   for (const action of CONTROL_BINDING_ACTIONS) {
     const button = bindingButtons[action];
@@ -694,6 +730,7 @@ function rebuildVehicleInputs(): void {
           : GAMEPAD_ONLY_KEYBOARD_BINDINGS;
     return new BrowserVehicleInput(window, {
       gamepadIndex: slot.gamepadIndex,
+      gamepad: gamepadPanel.profiles[slot.gamepadIndex]!,
       keyboard,
       deadzone: alphaSettings.gamepadDeadzone,
     });
@@ -734,7 +771,7 @@ function applyRosterPresentation(): void {
   const cpuCount = driverSelects.slice(0, count).filter((select) => select.value !== "human").length;
   gamepadGuide.innerHTML = cpuCount > 0
     ? `<b>${cpuCount} CPU driver${cpuCount === 1 ? "" : "s"}</b> use fixed-step route input · human slots keep keyboard/gamepads`
-    : `<b>Gamepads 1–${count}</b> left stick · triggers · A/B/X/Y${count > 2 ? " · P3/P4 gamepad only" : ""}`;
+    : `<b>Gamepads</b> See Settings → Gamepad bindings for each player${count > 2 ? " · P3/P4 gamepad only" : ""}`;
   resetButton.textContent = multiplayer ? "Reset vehicles" : "Reset vehicle";
   runtimeShortcuts.textContent = multiplayer
     ? `P1 ${driveBindings} + ${binding("useItem")} · P2 arrows + / · ${count} gamepads · C colliders`
@@ -760,6 +797,14 @@ settingsBindingsStatus.textContent = controlBindingsLoad.ok
 
 function applyState(next: RuntimeState): void {
   const matchActive = next === "race" || next === "paused";
+  gamepadPanel.setState(next);
+  if (next !== "paused") {
+    disconnectedPlayers.clear();
+    updatePausedGamepads();
+  }
+  if (next === "race") {
+    vehicleInputs.forEach((input, slot) => input.syncGamepadButtons(gamepadPanel.pads[slot] ?? null));
+  }
   if (!matchActive) {
     eliminationWarning.hidden = true;
   }
@@ -1737,12 +1782,18 @@ CONTROL_BINDING_ACTIONS.forEach((action) => {
     if (state.state === "loading" || state.state === "race" || state.state === "paused") {
       return;
     }
+    gamepadPanel.cancel();
     pendingBindingAction = action;
     syncControlBindingButtons();
     settingsBindingsStatus.textContent = `Press a key for ${CONTROL_BINDING_LABELS[action]} · Escape cancels`;
   });
 });
 window.addEventListener("keydown", (event) => {
+  if (event.code === "Escape" && gamepadPanel.cancel()) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
   const action = pendingBindingAction;
   if (!action) {
     return;
@@ -1778,8 +1829,9 @@ settingsReset.addEventListener("click", () => {
   applyAlphaSettings(
     DEFAULT_ALPHA_SETTINGS,
     "Settings reset",
-    { rebuildInputs: true, syncCpuDrivers: true },
+    { syncCpuDrivers: true },
   );
+  gamepadPanel.reset();
 });
 playerCountSelect.addEventListener("change", () => {
   if (selectedGameFlow() === "championship" && selectedPlayerCount() < 2) {
@@ -2533,7 +2585,9 @@ document.addEventListener("visibilitychange", () => {
   }
   resetPresentationClock();
 });
+window.addEventListener("gamepaddisconnected", (event) => gamepadPanel.poll(event.gamepad.index));
 window.addEventListener("blur", () => {
+  gamepadPanel.cancel();
   pauseRace("Paused after focus loss");
   resetPresentationClock();
 });
@@ -2750,13 +2804,13 @@ function renderFrame(timestampMilliseconds: number): void {
   physicsMilliseconds = 0;
   let raceFinishReason: string | undefined;
   let frame: FixedStepFrame;
+  const gamepads = gamepadPanel.poll();
   if (state.state === "race") {
     frame = clock.advance(timestampMilliseconds / 1000, (stepSeconds) => {
       if (raceFinishReason || raceSession?.phase === "finished") {
         return;
       }
       const startedAt = performance.now();
-      const gamepads = navigator.getGamepads();
       const positions = currentRacePositions();
       const raceEvents = raceSession?.advance(stepSeconds, positions) ?? [];
       const eventFinishReason = handleRaceEvents(raceEvents);

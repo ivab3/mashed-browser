@@ -1,4 +1,4 @@
-# Stage 7.1–7.5 — local import, offline play, on-demand loading and compression
+# Stage 7.1–7.6 — local import, offline play, loading, compression and gamepads
 
 Folder and disc import landed on 2026-11-07. Offline delivery followed on 2026-11-28. M3 remains open.
 
@@ -288,9 +288,48 @@ declares Node 22 or newer for Node use. Codec tests cover a non-square mip chain
 Opus timing, corrupted cache data and simulated quota failure. Hardware performance, listening
 quality, actual ASTC/ETC2 hardware uploads and Firefox/Safari remain unverified.
 
+## Slice 7.6 — gamepad profiles and reconnect
+
+Open **Settings → Gamepad bindings** in the menu or results. Press a button to expose a device
+to the browser. Choose P1–P4, select an action, then press a button or move a centered axis.
+Each direction is independent. A control held before capture must return to rest first.
+Choosing an occupied control swaps the actions. Escape, closing the panel, changing player,
+disconnecting or starting a match cancels capture. **Reset P1 bindings** resets just that
+profile. The main **Reset** restores all four alongside the keyboard and general settings.
+
+- The local storage key `mashed-browser:gamepads:v1` contains version 1 and four player profiles.
+  Each stores eight unique controls with zero-based indices 0–99, such as `B7`, `A0-` and `A0+`.
+  Invalid records restore defaults. Failed writes leave the active bindings usable in memory.
+  Device names and assignments last only for this page session.
+- The default layout uses left stick X, RT/LT for drive, A/B for brakes and X/Y for item/recovery.
+  Analog buttons retain travel. Axis directions use the existing deadzone. The runtime samples
+  one browser snapshot per animation frame and shares it across physics steps. Keyboard input
+  remains available to P1/P2 if the Gamepad API is unavailable.
+- The runtime preserves exact device index and ID matches before checking for a moved ID.
+  A human player's disconnect pauses the match. Reconnect or select another controller under
+  **Device**, then resume manually. Held item and recovery controls need a fresh press.
+  The menu can reuse disconnected slots for additional devices. During a match, selecting
+  another player's device swaps owners without moving their saved bindings.
+- If identical controllers reconnect together at different indices, the browser ID cannot
+  distinguish them. Verify assignments under **Device** and swap manually if necessary.
+  Raw axes that rest at an extreme instead of the center have no separate calibration.
+
+### 7.6 verification
+
+All 256 tests, workspace typechecks and both builds passed with Node 24.23.0. Input and storage
+tests cover analog values, independent bindings, held controls, malformed records, blocked
+storage, sparse device arrays and reconnects. A production Chrome run on macOS used synthetic
+Gamepad API snapshots and the built-in simulation. It checked profile restoration after reload,
+axis swaps, disabled editing during play, movement with the new accelerator, human disconnect
+pause, CPU disconnect, manual replacement, changed browser indices and keyboard driving with
+the API blocked. In a four-player run all four slots received devices after the API returned.
+Two controllers reported the same ID. Swapping them kept the remapped reverse axis on P4.
+Disconnecting P4 paused the game. P4 reconnected at a new index and P3 retained its device.
+This check used software WebGL and did not measure hardware latency.
+
 ## Next slices
 
-- Gamepad mapping and reconnect, the browser/OS matrix and performance acceptance remain open.
+- Physical controller sessions, the browser/OS matrix and performance acceptance remain open.
 
 Platform references: [directory inputs](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/webkitdirectory)
 and [IndexedDB transactions](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Using_IndexedDB).

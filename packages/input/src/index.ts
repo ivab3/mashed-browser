@@ -1,3 +1,8 @@
+import { DEFAULT_GAMEPAD_BINDINGS, gamepadPressed, gamepadValue, readGamepads, type GamepadBindings } from "./gamepad.js";
+
+export * from "./gamepad.js";
+export * from "./gamepad-slots.js";
+
 export interface VehicleInputFrame {
   /** Forward in [0, 1], reverse in [-1, 0]. */
   drive: number;
@@ -23,15 +28,6 @@ function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
-export function applyDeadzone(value: number, deadzone = 0.12): number {
-  const normalizedDeadzone = clamp(deadzone, 0, 0.99);
-  const magnitude = Math.abs(clamp(value, -1, 1));
-  if (magnitude <= normalizedDeadzone) {
-    return 0;
-  }
-  return Math.sign(value) * ((magnitude - normalizedDeadzone) / (1 - normalizedDeadzone));
-}
-
 export function sanitizeVehicleInput(input: VehicleInputFrame): VehicleInputFrame {
   return {
     drive: clamp(Number.isFinite(input.drive) ? input.drive : 0, -1, 1),
@@ -47,12 +43,9 @@ function pressed(keys: ReadonlySet<string>, ...codes: string[]): boolean {
   return codes.some((code) => keys.has(code));
 }
 
-function gamepadButton(gamepad: Gamepad | undefined, index: number): number {
-  return gamepad?.buttons[index]?.value ?? 0;
-}
-
 export interface BrowserVehicleInputOptions {
   gamepadIndex?: number;
+  gamepad?: GamepadBindings;
   deadzone?: number;
   keyboard?: VehicleKeyboardBindings;
 }
@@ -120,11 +113,12 @@ export function isInteractiveKeyboardTarget(target: EventTarget | null): boolean
   ) !== null;
 }
 
-/** Keyboard and first-gamepad adapter. It owns no simulation state. */
+/** Keyboard and per-player gamepad adapter. It owns no simulation state. */
 export class BrowserVehicleInput {
   readonly #target: Window;
   readonly #keys = new Set<string>();
   readonly #gamepadIndex: number;
+  readonly #gamepad: GamepadBindings;
   readonly #deadzone: number;
   readonly #keyboard: VehicleKeyboardBindings;
   readonly #onKeyDown: (event: KeyboardEvent) => void;
@@ -132,10 +126,12 @@ export class BrowserVehicleInput {
   #recoveryLatched = false;
   #useItemLatched = false;
   #gamepadUseWasPressed = false;
+  #blockRecovery = false;
 
   constructor(target: Window = window, options: BrowserVehicleInputOptions = {}) {
     this.#target = target;
     this.#gamepadIndex = options.gamepadIndex ?? 0;
+    this.#gamepad = options.gamepad ?? DEFAULT_GAMEPAD_BINDINGS;
     this.#deadzone = options.deadzone ?? 0.12;
     this.#keyboard = options.keyboard ?? SINGLE_PLAYER_KEYBOARD_BINDINGS;
     this.#onKeyDown = (event) => {
@@ -160,30 +156,39 @@ export class BrowserVehicleInput {
     target.addEventListener("keyup", this.#onKeyUp);
   }
 
-  sample(gamepads: readonly (Gamepad | null)[] = navigator.getGamepads()): VehicleInputFrame {
+  /** A button held while connecting or resuming must not spend an item or reset the car. */
+  syncGamepadButtons(pad: Gamepad | null): void {
+    this.#gamepadUseWasPressed = gamepadPressed(pad, this.#gamepad.useItem, this.#deadzone);
+    this.#blockRecovery = gamepadPressed(pad, this.#gamepad.recover, this.#deadzone);
+  }
+
+  sample(gamepads: readonly (Gamepad | null)[] = readGamepads() ?? []): VehicleInputFrame {
     const gamepad = gamepads[this.#gamepadIndex] ?? undefined;
     const keyboardDrive = Number(pressed(this.#keys, ...this.#keyboard.forward))
       - Number(pressed(this.#keys, ...this.#keyboard.reverse));
     const keyboardSteer = Number(pressed(this.#keys, ...this.#keyboard.right))
       - Number(pressed(this.#keys, ...this.#keyboard.left));
-    const triggerDrive = gamepadButton(gamepad, 7) - gamepadButton(gamepad, 6);
-    const stickSteer = applyDeadzone(gamepad?.axes[0] ?? 0, this.#deadzone);
-    const recover = this.#recoveryLatched || Boolean(gamepad?.buttons[3]?.pressed);
-    const gamepadUsePressed = Boolean(gamepad?.buttons[2]?.pressed);
+    const value = (action: keyof GamepadBindings) => gamepadValue(gamepad, this.#gamepad[action], this.#deadzone);
+    const padDrive = value("forward") - value("reverse");
+    const padSteer = value("right") - value("left");
+    const recoveryPressed = gamepadPressed(gamepad, this.#gamepad.recover, this.#deadzone);
+    if (!recoveryPressed) this.#blockRecovery = false;
+    const recover = this.#recoveryLatched || (recoveryPressed && !this.#blockRecovery);
+    const gamepadUsePressed = gamepadPressed(gamepad, this.#gamepad.useItem, this.#deadzone);
     const useItem = this.#useItemLatched || (gamepadUsePressed && !this.#gamepadUseWasPressed);
     this.#gamepadUseWasPressed = gamepadUsePressed;
     this.#recoveryLatched = false;
     this.#useItemLatched = false;
     return sanitizeVehicleInput({
-      drive: Math.abs(keyboardDrive) > Math.abs(triggerDrive) ? keyboardDrive : triggerDrive,
-      steer: Math.abs(keyboardSteer) > Math.abs(stickSteer) ? keyboardSteer : stickSteer,
+      drive: Math.abs(keyboardDrive) > Math.abs(padDrive) ? keyboardDrive : padDrive,
+      steer: Math.abs(keyboardSteer) > Math.abs(padSteer) ? keyboardSteer : padSteer,
       brake: Math.max(
         Number(pressed(this.#keys, ...this.#keyboard.brake)),
-        gamepadButton(gamepad, 0),
+        value("brake"),
       ),
       handbrake: Math.max(
         Number(pressed(this.#keys, ...this.#keyboard.handbrake)),
-        gamepadButton(gamepad, 1),
+        value("handbrake"),
       ),
       recover,
       useItem,

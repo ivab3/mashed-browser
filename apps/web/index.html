@@ -72,6 +72,7 @@
         <div id="pause-overlay" class="pause-overlay" role="status" hidden>
           <span>Match suspended</span>
           <strong>Paused</strong>
+          <p id="paused-gamepads" hidden></p>
           <small>Press Escape or Resume</small>
         </div>
 
@@ -275,6 +276,18 @@
               <label><span>Use item</span><button id="binding-use-item" data-binding-action="useItem" type="button" aria-label="Rebind use item (E)">E</button></label>
             </div>
             <p id="settings-bindings-status" role="status">Choose an action, then press a key. Escape cancels.</p>
+          </details>
+          <details id="gamepad-panel" class="settings-bindings">
+            <summary>Gamepad bindings <span id="gamepad-count"></span></summary>
+            <div id="gamepad-players" role="group" aria-label="Gamepad profile"></div>
+            <label for="gamepad-device">
+              <span>Device</span>
+              <select id="gamepad-device"></select>
+            </label>
+            <p id="gamepad-connection" role="status"></p>
+            <div id="gamepad-actions"></div>
+            <button type="button" id="gamepad-reset">Reset P1</button>
+            <p id="gamepad-status" role="status"></p>
           </details>
           <p id="settings-status" role="status">Saved locally</p>
         </section>
