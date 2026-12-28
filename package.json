@@ -22,12 +22,14 @@
     "vehicle:tune": "pnpm --filter @mashed/physics tune",
     "build": "pnpm -r --if-present build",
     "content:validate": "pnpm --filter @mashed/physics content:validate",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r typecheck && tsc -p tools/qa/browser",
+    "smoke:browser": "pnpm --filter @mashed/web build && playwright test --config tools/qa/browser",
     "test": "pnpm -r test",
     "import:validate": "node --import tsx apps/web/src/import-validation-cli.ts",
     "disc:validate": "node --import tsx apps/web/src/disc-validation-cli.ts"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@types/node": "^20.17.0",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",

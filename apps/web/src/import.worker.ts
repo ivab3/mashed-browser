@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { buildImportedCatalog, collectImportFiles, type ImportProgress, type ImportSource } from "./browser-import.js";
-import { ContentStore, type StoredContent } from "./content-store.js";
+import { contentHash, ContentStore, type StoredContent } from "./content-store.js";
 import { extractDiscSources } from "./disc-import.js";
 import { validateImportedResource } from "./import-validation.js";
 
@@ -42,16 +42,15 @@ async function run(sources: ImportSource[], sourceKind: "folder" | "disc"): Prom
         checkCancelled();
         send({ type: "progress", progress: { completed: Object.keys(manifest.hashes).length, total: files.size, label: `Checking and saving ${path.split("/").at(-1)}` } });
         const buffer = await blob.arrayBuffer();
-        const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", buffer))]
-          .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+        const hash = await contentHash(buffer);
         checkCancelled();
-        const cached = await store.blob(hash);
+        const cached = await store.hasVerifiedBlob(hash, buffer.byteLength);
         try { validateImportedResource(path, buffer); }
         catch (error) { throw new Error(`${path}: ${error instanceof Error ? error.message : String(error)}`); }
         checkCancelled();
         manifest.hashes[path] = hash;
         manifest.bytes += blob.size;
-        await store.savePending(manifest, cached ? undefined : { hash, blob });
+        await store.savePending(manifest, cached ? undefined : { hash, bytes: buffer });
       }
       checkCancelled();
       send({ type: "committing" });

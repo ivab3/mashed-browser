@@ -1,4 +1,4 @@
-# Stage 7.1–7.6 — local import, offline play, loading, compression and gamepads
+# Stage 7.1–7.7 — local import, offline play, loading, compression, gamepads and browser compatibility
 
 Folder and disc import landed on 2026-11-07. Offline delivery followed on 2026-11-28. M3 remains open.
 
@@ -31,7 +31,7 @@ requires selecting the source again. The UI reports any unfinished import on sta
 - Course identity and required world/collision/AI/texture/lap files are checked before saving.
   Nonstandard Arctic filenames come from COURSE.LUA. Partial model/texture pairs are rejected.
 - The dedicated module Worker uses existing asset/Lua readers; Lua is parsed as data, never executed.
-- `mashed-local-content` IndexedDB v1 stores SHA-256-addressed Blobs and separate active/pending
+- `mashed-local-content` IndexedDB v1 stores SHA-256-addressed payloads and separate active/pending
   manifests. Every completed payload and its pending checkpoint share one transaction. Activation
   and clearing the pending marker share one transaction. An error, cancellation or quota failure
   leaves the previous active library intact.
@@ -327,9 +327,77 @@ Two controllers reported the same ID. Swapping them kept the remapped reverse ax
 Disconnecting P4 paused the game. P4 reconnected at a new index and P3 retained its device.
 This check used software WebGL and did not measure hardware latency.
 
+## Slice 7.7 — browser compatibility
+
+### Reproduce the checks
+
+From the repository root, install the pinned browsers once and build and test the web app.
+
+```bash
+pnpm exec playwright install chromium firefox webkit
+pnpm smoke:browser
+```
+
+The default run uses the built-in simulation and a synthetic incomplete disc selection. Each
+engine checks the import error, persistence of mute settings, a four-player simulation, keyboard
+acceleration, pause, resume, results and return to menu. A second test injects Gamepad API
+snapshots, remaps acceleration to B4, reloads the profile, drives, disconnects, reconnects at a
+different index and verifies that the user must resume manually.
+
+Set either variable or both to include local files. The disc directory must contain exactly
+one CUE and one BIN. Append `--project firefox` to select a single browser.
+
+```bash
+MASHED_FOLDER=game-data/files MASHED_DISC="/path/to/disc-directory" pnpm smoke:browser
+```
+
+Each test starts with fresh browser storage. The server binds to loopback on a random port,
+serves only the production build under `/play/`, rejects unexpected output paths and disables
+HTTP caching. Offline tests shut the server down before navigating to a new URL in the same
+scope. Local imports use the production file chooser and Worker. After automatic reload a bad
+replacement must leave the saved library usable. The offline checks load City, Neustein, Arctic
+and Warzone, verify checkpoint counts, choose Wildfire and require the Hard CPU to pass a
+checkpoint before pause and resume. The disc run also enables compression.
+
+The manual **Beta browser matrix** workflow runs the six source-free checks on each of Ubuntu,
+Windows and macOS. It does not upload test artifacts. Keep local traces, screenshots and game
+files out of CI. The development server still offers the local catalog. Vite preview no longer
+mounts the development file routes.
+
+### Storage fix and recovery
+
+Safari 18.2 returned a PIZ header in place of the preview TXD after a successful folder import.
+Playwright WebKit rejected both imports while writing Blob data to IndexedDB. The Worker now
+writes the validated ArrayBuffer for each resource. This keeps only the bytes of that resource
+and avoids persisting a file-backed slice. The v1 reader still accepts existing Blob records.
+Reimporting compares the cached size and SHA-256 with the selected resource before reuse.
+Damaged or unreadable entries are replaced during normal checkpointing. No database reset or
+save migration is required.
+
+### Verification on macOS 15.2 arm64
+
+All 12 Playwright checks passed with both local sources enabled. The 257 workspace tests
+and typechecks passed on Node 20.20.1 and 24.23.0. Both production builds passed on Node 24
+with the existing large-chunk warnings. The hosted workflow has not been run.
+
+| Browser | Folder | CUE/BIN | Offline race | Disc compression |
+| --- | --- | --- | --- | --- |
+| Playwright Chromium 153 | Passed | Passed | Checkpoint | KTX2 BC7 and Opus |
+| Playwright Firefox 155 | Passed | Passed | Checkpoint | Original textures and Opus |
+| Playwright WebKit 26.6 | Passed | Passed | Checkpoint | KTX2 BC7 and Opus |
+| Safari 18.2 | Passed after reimport | Untested | Full lap | Untested |
+
+Safari was checked separately through the native UI. Reimport of the same folder repaired
+previews in the affected library. With Vite preview stopped, a new navigation restored four
+tracks and 15 vehicles. Warzone loaded 45 files from storage. Wildfire with the Hard CPU
+finished 136/136 checkpoints in 55.32 seconds with pause and resume. Audio was muted.
+Firefox reported GPU compression unavailable and completed the race start via the original
+texture path.
+
 ## Next slices
 
-- Physical controller sessions, the browser/OS matrix and performance acceptance remain open.
+- Physical controllers, hardware performance, Windows and Linux runs and native Safari disc
+  import remain open. The Playwright runs use headless browsers and synthetic controllers.
 
 Platform references: [directory inputs](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/webkitdirectory)
 and [IndexedDB transactions](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Using_IndexedDB).

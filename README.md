@@ -80,6 +80,15 @@ an occupied control swaps the two actions. Each player's bindings are saved loca
 player's controller disconnects during a race, reconnect it or choose a replacement under **Device**,
 then press **Resume**. Selecting another player's device swaps the assignments.
 
+Slice 7.7 fixes saved libraries in Safari and WebKit. If an earlier import shows **Previews unavailable**
+or fails to load a course, import the same folder or image again. Valid libraries continue to work.
+The importer checks cached bytes against the new source and replaces damaged entries. You can keep
+your settings and championship progress.
+
+Run `pnpm exec playwright install chromium firefox webkit` once, then `pnpm smoke:browser` to test
+the production build without game files. See the [browser matrix](reference/BETA_IMPORT.md#slice-77--browser-compatibility)
+for optional local import and offline race checks.
+
 To try the production build locally:
 
 ```bash

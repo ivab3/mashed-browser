@@ -141,9 +141,6 @@ function localContentPlugin(): Plugin {
     configureServer(server) {
       configure(server.middlewares);
     },
-    configurePreviewServer(server) {
-      configure(server.middlewares);
-    },
   };
 }
 

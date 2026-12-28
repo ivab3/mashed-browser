@@ -23,6 +23,11 @@ function complete(transaction: IDBTransaction): Promise<void> {
   });
 }
 
+export async function contentHash(bytes: ArrayBuffer): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** Content-addressed blobs and atomic active/pending manifests, independent of gameplay saves. */
 export class ContentStore {
   private constructor(private readonly db: IDBDatabase) {}
@@ -54,7 +59,21 @@ export class ContentStore {
   }
 
   async blob(hash: string): Promise<Blob | undefined> {
-    return result(this.db.transaction("blobs").objectStore("blobs").get(hash)) as Promise<Blob | undefined>;
+    // v1 libraries may still contain Blobs. New imports store the exact validated
+    // bytes because WebKit can lose a file slice's offset or reject Blob writes.
+    const value: unknown = await result(this.db.transaction("blobs").objectStore("blobs").get(hash));
+    if (value instanceof ArrayBuffer) return new Blob([value]);
+    return value instanceof Blob ? value : undefined;
+  }
+
+  async hasVerifiedBlob(hash: string, size: number): Promise<boolean> {
+    const cached = await this.blob(hash);
+    if (!cached || cached.size !== size) return false;
+    try {
+      return await contentHash(await cached.arrayBuffer()) === hash;
+    } catch {
+      return false; // An unreadable legacy file can be repaired from the selected source.
+    }
   }
 
   // Derived records use a disjoint key space in v1. The next import prunes
@@ -77,10 +96,10 @@ export class ContentStore {
     await done;
   }
 
-  async savePending(manifest: StoredContent, payload?: { hash: string; blob: Blob }): Promise<void> {
+  async savePending(manifest: StoredContent, payload?: { hash: string; bytes: ArrayBuffer }): Promise<void> {
     const tx = this.db.transaction(["manifests", "blobs"], "readwrite");
     const done = complete(tx);
-    if (payload) tx.objectStore("blobs").put(payload.blob, payload.hash);
+    if (payload) tx.objectStore("blobs").put(payload.bytes, payload.hash);
     tx.objectStore("manifests").put(manifest, "pending");
     await done;
   }

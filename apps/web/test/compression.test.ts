@@ -62,7 +62,7 @@ describe("disposable compression cache", () => {
     const store = await ContentStore.open();
     const manifest = { version: 1 as const, catalog: { version: 1 as const, tracks: [], vehicles: [] },
       hashes: { first: "a", second: "b" }, total: 2, bytes: 2 };
-    for (const hash of ["a", "b"]) await store.savePending(manifest, { hash, blob: new Blob([hash]) });
+    for (const hash of ["a", "b"]) await store.savePending(manifest, { hash, bytes: new TextEncoder().encode(hash).buffer });
     await store.activate(manifest);
     const encode = vi.fn((buffer: ArrayBuffer) => new Uint8Array(buffer));
     const load = (hash: string) => prepareCached(store, { kind: "opus", hash }, encode, (payload) => {
