@@ -13,7 +13,16 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: { browserName: "chromium", launchOptions: { args: ["--enable-unsafe-swiftshader"] } } },
-    { name: "firefox", use: { browserName: "firefox" } },
+    {
+      name: "firefox",
+      use: {
+        browserName: "firefox",
+        // Hosted Windows workers have no physical GPU. Allow Firefox to use software WebGL.
+        launchOptions: process.platform === "win32" && process.env.GITHUB_ACTIONS === "true"
+          ? { firefoxUserPrefs: { "webgl.force-enabled": true } }
+          : {},
+      },
+    },
     { name: "webkit", use: { browserName: "webkit" } },
   ],
 });

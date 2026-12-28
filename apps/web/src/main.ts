@@ -547,6 +547,7 @@ function applyAlphaSettings(
   const wasSilent = audio.masterVolume === 0;
   audio.setMasterVolume(alphaSettings.muted ? 0 : alphaSettings.masterVolume);
   if (wasSilent && (state.state === "race" || state.state === "paused")) {
+    unlockRaceAudio();
     void prepareRaceAudio();
   }
   renderer.setGraphicsQuality(alphaSettings.graphicsQuality);
@@ -1580,12 +1581,8 @@ async function startRace(): Promise<void> {
     return;
   }
   state.transition("loading", "Preparing race audio…");
-  try {
-    await audio.unlock();
-    await prepareRaceAudio();
-  } catch (error) {
-    assetStatus.textContent = `Audio unavailable: ${error instanceof Error ? error.message : String(error)}`;
-  }
+  unlockRaceAudio();
+  await prepareRaceAudio();
   state.transition("menu", "Race ready");
   if (selectedGameFlow() === "championship") {
     if (!championshipSession) {
@@ -1656,7 +1653,7 @@ function resumeRace(): void {
   if (state.state !== "paused") {
     return;
   }
-  void audio.unlock();
+  unlockRaceAudio();
   clock.reset(performance.now() / 1000);
   state.transition("race", "Match resumed");
   viewport.focus({ preventScroll: true });
@@ -2134,6 +2131,14 @@ async function loadRaceResource(source: LocalContentFile) {
     }
   }
   return assetLoader.load(await fetchLocalContentFile(source));
+}
+
+function unlockRaceAudio(): void {
+  if (audio.masterVolume === 0) return;
+  // Call within the user gesture, but resume() may never settle without an output device.
+  void audio.unlock().catch((error: unknown) => {
+    assetStatus.textContent = `Audio unavailable: ${error instanceof Error ? error.message : String(error)}`;
+  });
 }
 
 /** All admitted tracks share the same optional permanent bank for the lifetime of the library. */

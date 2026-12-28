@@ -44,6 +44,40 @@ test("fresh shell, rejected disc, offline simulation and keyboard", async ({ pag
   await state(page, "menu");
 });
 
+test("suspended audio cannot block start, muted resume or unmute", async ({ page, site }) => {
+  await page.addInitScript(() => {
+    let attempts = 0;
+    Object.defineProperty(window, "AudioContext", {
+      value: class {
+        state = "suspended";
+        createGain() {
+          return { gain: { setValueAtTime() {} }, connect() {}, disconnect() {} };
+        }
+        resume() {
+          document.body.dataset.audioAttempts = String(++attempts);
+          if (attempts === 1) return new Promise<void>(() => {});
+          return Promise.reject(new Error("No audio output"));
+        }
+        close() {}
+      },
+    });
+  });
+  await page.goto(site.url);
+  await state(page, "menu");
+  await page.locator("#start-race").click();
+  await expect(page.locator("body")).toHaveAttribute("data-audio-attempts", "1");
+  await state(page, "race");
+  await page.locator("#settings-muted").check();
+  await page.locator("#pause-race").click();
+  await state(page, "paused");
+  await page.locator("#pause-race").click();
+  await state(page, "race");
+  await expect(page.locator("body")).toHaveAttribute("data-audio-attempts", "1");
+  await page.locator("#settings-muted").uncheck();
+  await expect(page.locator("#asset-status")).toContainText("Audio unavailable: No audio output");
+  await state(page, "race");
+});
+
 test("simulated gamepad remapping, disconnect and moved device", async ({ page, site }) => {
   await page.addInitScript(() => {
     const pad = {
