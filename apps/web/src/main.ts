@@ -78,6 +78,7 @@ import {
 } from "@mashed/physics";
 import { RuntimeRenderer, type RenderWareTrackTextureDictionary } from "@mashed/renderer";
 
+import { BetaPerformance, type BetaReport } from "./beta-performance.js";
 import { GamepadPanel } from "./gamepad-panel.js";
 import { AssetLoadingClient } from "./asset-loader.js";
 import { TrackHazardAssets } from "./track-hazard-assets.js";
@@ -154,6 +155,8 @@ const COMBAT_EFFECT_COLORS: Readonly<Record<CombatWeaponType, number>> = Object.
 });
 const searchParameters = new URLSearchParams(window.location.search);
 const vehiclePairLab = searchParameters.get("collisionLab") === "vehicle-pair";
+const betaPerformanceMode = searchParameters.get("betaPerformance") === "1";
+let benchmark: BetaPerformance | undefined;
 const m1EvidenceMode = searchParameters.get("m1Evidence") === "1";
 if (m1EvidenceMode) {
   document.documentElement.dataset["m1Evidence"] = "true";
@@ -396,6 +399,7 @@ playerCountSelect.value = m1EvidenceMode ? "4" : vehiclePairLab ? "2" : "1";
 
 declare global {
   interface Window {
+    __MASHED_BETA_REPORT__?: BetaReport;
     __MASHED_M1_EVIDENCE__?: {
       readonly version: 1;
       readonly mode: true;
@@ -797,6 +801,15 @@ settingsBindingsStatus.textContent = controlBindingsLoad.ok
 
 function applyState(next: RuntimeState): void {
   const matchActive = next === "race" || next === "paused";
+  if (betaPerformanceMode) {
+    document.documentElement.toggleAttribute("data-benchmark", next === "race");
+    renderer.resize(viewport.clientWidth, viewport.clientHeight);
+    benchmark = undefined;
+    if (next === "race") {
+      delete window.__MASHED_BETA_REPORT__;
+      benchmark = new BetaPerformance();
+    }
+  }
   gamepadPanel.setState(next);
   if (next !== "paused") {
     disconnectedPlayers.clear();
@@ -2858,7 +2871,9 @@ function renderFrame(timestampMilliseconds: number): void {
         }
       }
       physics?.stepVehicles(stepSeconds, sampledInputs);
-      physicsMilliseconds += performance.now() - startedAt;
+      const stepMilliseconds = performance.now() - startedAt;
+      physicsMilliseconds += stepMilliseconds;
+      benchmark?.step(stepMilliseconds);
     });
   } else {
     clock.reset(timestampMilliseconds / 1000);
@@ -2876,16 +2891,27 @@ function renderFrame(timestampMilliseconds: number): void {
     events.emit({ type: "audio:cue", cue: "race-finish", gain: 0.08 });
   }
   const modeObjective = currentModeObjective();
+  const sample = raceSession?.phase === "racing" ? benchmark : undefined;
+  const renderStarted = sample ? performance.now() : 0;
+  const combat = combatSession?.snapshot;
   renderer.render({
     history: physics.transformHistory,
     objects: physics.sceneObjects,
     primaryVehicleActive: physics.activeVehicleIds.includes(PRIMARY_VEHICLE_ID),
-    ...(combatSession ? { combat: combatSession.snapshot } : {}),
+    ...(combat ? { combat: sample ? sample.scene(combat, physics.transformHistory.current.position, events) : combat } : {}),
     ...(modeObjective ? { modeObjective } : {}),
     interpolationAlpha: frame.interpolationAlpha,
     frameDeltaSeconds: renderDeltaSeconds,
     ...(debugColliders.checked ? { debugLines: physics.debugLines() } : {}),
   });
+  if (sample) {
+    const report = sample.frame(timestampMilliseconds, performance.now() - renderStarted,
+      frame.droppedSeconds, physics.activeVehicleIds.length, renderer.metrics);
+    if (report) {
+      window.__MASHED_BETA_REPORT__ = report;
+      benchmark = undefined;
+    }
+  }
   updateEngineAudio();
 
   if (m1EvidenceMode && state.state === "race") {

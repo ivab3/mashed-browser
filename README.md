@@ -89,6 +89,11 @@ Run `pnpm exec playwright install chromium firefox webkit` once, then `pnpm smok
 the production build without game files. See the [browser matrix](reference/BETA_IMPORT.md#slice-77--browser-compatibility)
 for optional local import and offline race checks.
 
+Slice 7.8 adds a [hardware performance check](reference/BETA_IMPORT.md#slice-78--hardware-performance).
+With Google Chrome installed and local data under `game-data/files`, run `pnpm perf:browser`.
+Keep the test window in front. The check runs four offline races at 1920×1080 with four CPU
+drivers and extra combat effects. Use `--grep Warzone` to run a single course.
+
 To try the production build locally:
 
 ```bash

@@ -18,6 +18,8 @@ main {
   min-height: 0;
 }
 
+html[data-benchmark] .control-panel { display: none; }
+html[data-benchmark] main,
 html[data-m1-evidence="true"] main { grid-template-columns: minmax(0, 1fr); }
 
 html[data-m1-evidence="true"] .control-panel {

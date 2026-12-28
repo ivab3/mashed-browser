@@ -394,10 +394,66 @@ finished 136/136 checkpoints in 55.32 seconds with pause and resume. Audio was m
 Firefox reported GPU compression unavailable and completed the race start via the original
 texture path.
 
+## Slice 7.8 — hardware performance
+
+Run from the repository root with Google Chrome installed, a foreground display at 60 Hz
+or above and hardware acceleration enabled. The default source is `game-data/files`.
+For a different folder or a single course, use the second example.
+
+```bash
+pnpm perf:browser
+MASHED_FOLDER="/path/to/game" pnpm perf:browser --grep Warzone
+```
+
+Each test starts in a fresh Chrome context, imports the folder through the production UI,
+stops the HTTP server and opens the cached app with `?betaPerformance=1`. The test checks the
+WebGL renderer string and rejects known software backends. It selects four Hard CPU drivers
+with Wildfire, Bahnstormer, Shuriken and Venom. Graphics stay at Quality with a 1920×1080
+drawing buffer, audio enabled and optional compression off. Keep the window in front throughout
+the test. Losing focus pauses the game and interrupts the sample.
+
+After the countdown the test warms up for one second, then records six seconds of racing.
+The QA mode supplements the real combat snapshot with render-only rockets and emits particle
+bursts every half second. The extra load exercises the M1 soak budgets without adding damage,
+collision queries or AI targets. At least 90% of measured frames must simultaneously show
+12 or more projectiles, 8 bursts and 128 particles. This allows for gaps as bursts expire.
+
+The report counts every fixed step separately, including AI, rules, collisions and vehicle
+simulation. Render CPU time includes preparing the scene and submitting WebGL work. GPU
+completion time is outside this timer. Frame intervals come directly from animation
+timestamps, including stalls. The check requires all four vehicles and at least 1080p
+throughout, average FPS ≥59, p95 frame interval ≤20 ms, p95 step ≤4 ms and p95 render CPU
+≤8 ms. The simulation must advance at 60 Hz with no dropped time. Resource Timing must stay
+empty after warmup. Each test writes a local `performance.json` under `test-results/performance/`.
+The hardware check is separate from the source-free CI matrix.
+
+### Verification on Apple M1
+
+Two consecutive four-course runs passed on macOS 15.2 arm64, Chrome 159.0.8154.113 and
+ANGLE Metal on the 7-core Apple M1 GPU. The final run below also checked that the renderer
+submitted triangles and P1 passed a checkpoint. Each course averaged about 60 FPS with zero
+dropped simulation time and zero resource entries.
+
+| Course | Full load / frames | Frame p95 (ms) | Step p95 (ms) | Render CPU p95 (ms) | Peak draws |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| City | 340 / 361 | 17.0 | 1.4 | 2.5 | 402 |
+| Neustein | 344 / 361 | 17.0 | 1.7 | 1.9 | 169 |
+| Arctic | 343 / 361 | 17.0 | 1.5 | 1.9 | 136 |
+| Warzone | 340 / 361 | 16.8 | 1.8 | 1.8 | 218 |
+
+An earlier standalone Warzone sample averaged 59.33 FPS with one 82.3 ms interval.
+Three immediate reruns peaked at 17.8 ms. The cause of the outlier remains unknown.
+These short samples cover the opening of each race on one machine. Longer sessions,
+other GPUs and other browser engines still need hardware measurements.
+
+All 260 workspace tests and typechecks passed on Node 20.20.1 and 24.23.0. Both production
+builds passed on Node 24. The 12 Chromium, Firefox and WebKit checks passed with local
+folder and disc imports enabled.
+
 ## Next slices
 
-- Physical controllers, hardware performance, Windows and Linux runs and native Safari disc
-  import remain open. The Playwright runs use headless browsers and synthetic controllers.
+- Physical controllers, Windows and Linux runs and native Safari disc import remain open.
+  The automated gamepad tests use synthetic controllers.
 
 Platform references: [directory inputs](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/webkitdirectory)
 and [IndexedDB transactions](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Using_IndexedDB).

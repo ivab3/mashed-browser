@@ -23,6 +23,7 @@
     "build": "pnpm -r --if-present build",
     "content:validate": "pnpm --filter @mashed/physics content:validate",
     "typecheck": "pnpm -r typecheck && tsc -p tools/qa/browser",
+    "perf:browser": "pnpm --filter @mashed/web build && playwright test --config tools/qa/browser/performance.config.ts",
     "smoke:browser": "pnpm --filter @mashed/web build && playwright test --config tools/qa/browser",
     "test": "pnpm -r test",
     "import:validate": "node --import tsx apps/web/src/import-validation-cli.ts",
