@@ -505,8 +505,8 @@ The [first rerun](https://github.com/ivab3/mashed-browser/actions/runs/523837964
 passed all nine tests on each of Windows, Ubuntu and macOS. The longest macOS Firefox
 scenario took 58.8 seconds with the original 60-second timeout. After the timeout change,
 the [follow-up matrix](https://github.com/ivab3/mashed-browser/actions/runs/52385080254)
-passed on Windows and Ubuntu. GitHub cancelled the first two macOS attempts before assigning
-a runner. All nine tests passed locally on macOS with Node 22.23.1 and the CI configuration
+passed on Windows and Ubuntu. GitHub cancelled all three macOS attempts before assigning
+an ARM64 runner. All nine tests passed locally on macOS with Node 22.23.1 and the CI configuration
 in 23.8 seconds.
 
 ## Next slices
