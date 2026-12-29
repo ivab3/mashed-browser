@@ -1,4 +1,4 @@
-# Stage 7.1–7.7 — local import, offline play, loading, compression, gamepads and browser compatibility
+# Stage 7.1–7.9 — local import, offline play, loading, compression, gamepads and browser compatibility
 
 Folder and disc import landed on 2026-11-07. Offline delivery followed on 2026-11-28. M3 remains open.
 
@@ -342,7 +342,8 @@ The default run uses the built-in simulation and a synthetic incomplete disc sel
 engine checks the import error, persistence of mute settings, a four-player simulation, keyboard
 acceleration, pause, resume, results and return to menu. A second test injects Gamepad API
 snapshots, remaps acceleration to B4, reloads the profile, drives, disconnects, reconnects at a
-different index and verifies that the user must resume manually.
+different index and verifies that the user must resume manually. Since slice 7.9, each engine
+also checks that a suspended audio device cannot block a race.
 
 Set either variable or both to include local files. The disc directory must contain exactly
 one CUE and one BIN. Append `--project firefox` to select a single browser.
@@ -359,7 +360,7 @@ replacement must leave the saved library usable. The offline checks load City, N
 and Warzone, verify checkpoint counts, choose Wildfire and require the Hard CPU to pass a
 checkpoint before pause and resume. The disc run also enables compression.
 
-The manual **Beta browser matrix** workflow runs the six source-free checks on each of Ubuntu,
+The manual **Beta browser matrix** workflow runs the nine source-free checks on each of Ubuntu,
 Windows and macOS. It does not upload test artifacts. Keep local traces, screenshots and game
 files out of CI. The development server still offers the local catalog. Vite preview no longer
 mounts the development file routes.
@@ -378,7 +379,7 @@ save migration is required.
 
 All 12 Playwright checks passed with both local sources enabled. The 257 workspace tests
 and typechecks passed on Node 20.20.1 and 24.23.0. Both production builds passed on Node 24
-with the existing large-chunk warnings. The hosted workflow has not been run.
+with the existing large-chunk warnings. See slice 7.9 for hosted results.
 
 | Browser | Folder | CUE/BIN | Offline race | Disc compression |
 | --- | --- | --- | --- | --- |
@@ -450,10 +451,73 @@ All 260 workspace tests and typechecks passed on Node 20.20.1 and 24.23.0. Both 
 builds passed on Node 24. The 12 Chromium, Firefox and WebKit checks passed with local
 folder and disc imports enabled.
 
+## Slice 7.9 — audio startup and platform checks
+
+### Race startup
+
+The [first hosted run](https://github.com/ivab3/mashed-browser/actions/runs/52382599351)
+exposed several platform differences. Both Firefox tests on Ubuntu stayed in `loading` after Start.
+On Windows, WebKit raised a missing `AudioContext` error on resume and Firefox could not
+create a WebGL context at boot.
+
+The regression test supplies an audio context whose first `resume()` never settles.
+It reproduced the loading timeout before the fix. Starting or resuming at zero volume now
+skips the audio device. When sound is enabled the game requests playback during the user
+gesture and handles rejection in the loading details. Only bank preparation can hold up
+the countdown. The test also checks that a muted resume makes no extra request and that
+unmuting retries playback without interrupting the race if the device rejects it.
+
+For Windows GitHub Actions only, the temporary Playwright Firefox profile sets
+[`webgl.force-enabled`](https://bugzilla.mozilla.org/show_bug.cgi?id=1970486) to allow
+software rendering on the hosted runner. Local browser profiles are unchanged. The tests
+still require WebGL rendering and vehicle motion.
+
+On the hosted Mac, Firefox reached Results but the 60-second scenario limit expired
+while clicking **Back to menu**. The gamepad scenario took 56 seconds. The hosted macOS
+Firefox project now allows 120 seconds per scenario. The action and assertion limits
+remain 15 seconds each.
+
+### Native Safari 18.2 on macOS 15.2 arm64
+
+Two fresh loopback origins started at **No library yet**. On each, selecting the matching
+Europe CUE and BIN together in Safari saved 4 tracks and 15 vehicles (43.3 MB). After
+**Ready to play offline**, the preview server was stopped and the tab closed. Opening
+`/index.html?offline=1` in a new tab restored the catalog without another file selection.
+
+The first run used the baseline build with sound enabled. Warzone and Wildfire saved KTX2
+BC7 textures and the shared bank saved a 424 KiB Opus copy. With a pause and resume,
+Hard CPU finished 136/136 checkpoints in 55.32 seconds.
+
+On the updated build, selecting only the CUE after import produced the missing-pair
+diagnostic and left the library usable. The mute setting survived offline navigation.
+The same course and vehicle started muted and resumed muted. Turning sound on at checkpoint
+6 triggered Opus preparation. Safari showed playback while the car continued driving.
+The second run also finished 136/136 in 55.32 seconds.
+
+### Automated verification
+
+All 260 workspace tests and typechecks passed on Node 20.20.1 and 24.23.0. Both production
+builds passed on Node 24. On the local Mac, all 15 Playwright tests passed with both sources
+enabled in Chromium 153, Firefox 155 and WebKit 26.6. Firefox used original textures and
+Opus. Chromium and WebKit used BC7 and Opus.
+
+The [first rerun](https://github.com/ivab3/mashed-browser/actions/runs/52383796436)
+passed all nine tests on each of Windows, Ubuntu and macOS. The longest macOS Firefox
+scenario took 58.8 seconds with the original 60-second timeout. After the timeout change,
+the [follow-up matrix](https://github.com/ivab3/mashed-browser/actions/runs/52385080254)
+passed on Windows and Ubuntu. GitHub cancelled the first two macOS attempts before assigning
+a runner. All nine tests passed locally on macOS with Node 22.23.1 and the CI configuration
+in 23.8 seconds.
+
 ## Next slices
 
-- Physical controllers, Windows and Linux runs and native Safari disc import remain open.
-  The automated gamepad tests use synthetic controllers.
+- Test physical controllers on multiple models. The automated tests use synthetic controllers.
+  Record the OS, browser, controller models and USB or Bluetooth connection. Assign P1 and P2,
+  remap acceleration, reload and drive both cars. Disconnect P1 during the race, verify the
+  pause, reconnect and check that P2 keeps its device. Resume manually and verify both cars
+  again. Repeat with a replacement controller and with two units reporting the same ID.
+- Verify local folder and disc imports on Windows and Linux with user-owned files. Hosted
+  jobs use only the built-in simulation and synthetic input.
 
 Platform references: [directory inputs](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/webkitdirectory)
 and [IndexedDB transactions](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Using_IndexedDB).

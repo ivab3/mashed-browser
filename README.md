@@ -94,6 +94,12 @@ With Google Chrome installed and local data under `game-data/files`, run `pnpm p
 Keep the test window in front. The check runs four offline races at 1920×1080 with four CPU
 drivers and extra combat effects. Use `--grep Warzone` to run a single course.
 
+Slice 7.9 lets you start and resume races even if the browser cannot start audio playback.
+With **Mute audio** enabled or volume at zero, the game skips audio initialization. Turn the
+sound back on during a race to start playback and load the sound bank. See the
+[compatibility results](reference/BETA_IMPORT.md#slice-79--audio-startup-and-platform-checks)
+for the hosted browser checks and the native Safari disc test.
+
 To try the production build locally:
 
 ```bash
